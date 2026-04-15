@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Search Algorithm Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050a0f;
+    --bg2: #0a1520;
+    --bg3: #0f2030;
+    --panel: #081828;
+    --border: #0d3a5c;
+    --cyan: #00e5ff;
+    --green: #00ff88;
+    --orange: #ff6b00;
+    --red: #ff2244;
+    --purple: #b44aff;
+    --yellow: #ffe600;
+    --text: #c8e8f8;
+    --text-dim: #4a7a9a;
+    --glow-cyan: 0 0 10px #00e5ff88, 0 0 30px #00e5ff33;
+    --glow-green: 0 0 10px #00ff8888, 0 0 30px #00ff8833;
+    --glow-orange: 0 0 10px #ff6b0088, 0 0 30px #ff6b0033;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,229,255,0.015) 2px, rgba(0,229,255,0.015) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  header {
+    text-align: center;
+    padding: 28px 20px 16px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #0a1e30 0%, transparent 100%);
+    position: relative;
+  }
+
+  header::before {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 60%; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    box-shadow: var(--glow-cyan);
+  }
+
+  h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1.2rem, 3vw, 2rem);
+    font-weight: 900;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    text-shadow: var(--glow-cyan);
+    text-transform: uppercase;
+  }
+
+  .subtitle {
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    margin-top: 4px;
+  }
+
+  /* Tab Navigation */
+  .tabs {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    padding: 16px 20px 0;
+    flex-wrap: wrap;
+  }
+
+  .tab-btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    padding: 10px 20px;
+    background: var(--panel);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+  }
+
+  .tab-btn:hover { color: var(--cyan); border-color: var(--cyan); }
+  .tab-btn.active {
+    background: linear-gradient(135deg, #001a2e, #002a44);
+    color: var(--cyan);
+    border-color: var(--cyan);
+    box-shadow: var(--glow-cyan);
+  }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* ── PATHFINDER ── */
+  .pf-layout {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 16px;
+    padding: 16px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  @media (max-width: 700px) {
+    .pf-layout { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 16px;
+    position: relative;
+  }
+
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  }
+
+  .panel-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Algorithm selector */
+  .algo-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .algo-btn {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.7rem;
+    padding: 8px 6px;
+    background: var(--bg3);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+
+  .algo-btn:hover { color: var(--text); border-color: var(--text-dim); }
+  .algo-btn.selected { color: #000; font-weight: bold; }
+  .algo-btn[data-algo="BFS"].selected { background: var(--cyan); border-color: var(--cyan); box-shadow: var(--glow-cyan); color: #000; }
+  .algo-btn[data-algo="DFS"].selected { background: var(--green); border-color: var(--green); box-shadow: var(--glow-green); color: #000; }
+  .algo-btn[data-algo="ASTAR"].selected { background: var(--orange); border-color: var(--orange); box-shadow: var(--glow-orange); color: #000; }
+  .algo-btn[data-algo="HILL"].selected { background: var(--purple); border-color: var(--purple); color: #fff; }
+
+  .ctrl-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .ctrl-label {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    margin-bottom: 2px;
+  }
+
+  .ctrl-row input[type=range] {
+    width: 100%;
+    accent-color: var(--cyan);
+    cursor: pointer;
+  }
+
+  .btn-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .action-btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 1.5px;
+    font-weight: 700;
+    padding: 10px 14px;
+    border: none;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    position: relative;
+    clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+  }
+
+  .btn-run { background: var(--cyan); color: #000; }
+  .btn-run:hover { box-shadow: var(--glow-cyan); transform: translateY(-1px); }
+
+  .btn-clear { background: transparent; color: var(--text-dim); border: 1px solid var(--border); clip-path: none; }
+  .btn-clear:hover { color: var(--red); border-color: var(--red); }
+
+  .btn-maze { background: var(--bg3); color: var(--green); border: 1px solid var(--green); clip-path: none; }
+  .btn-maze:hover { box-shadow: var(--glow-green); }
+
+  /* Stats */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 14px;
+  }
+
+  .stat-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 8px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.2rem;
+    color: var(--cyan);
+    text-shadow: var(--glow-cyan);
+  }
+
+  .stat-label { font-size: 0.58rem; color: var(--text-dim); letter-spacing: 1px; margin-top: 2px; }
+
+  /* Legend */
+  .legend {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+  }
+
+  .legend-dot {
+    width: 14px; height: 14px;
+    flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+
+  /* Grid */
+  .grid-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #grid-canvas {
+    border: 1px solid var(--border);
+    cursor: crosshair;
+    display: block;
+    box-shadow: 0 0 40px #00e5ff11;
+    max-width: 100%;
+  }
+
+  .grid-hint {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-align: center;
+  }
+
+  /* Status bar */
+  #status-bar {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    font-size: 0.7rem;
+    color: var(--green);
+    letter-spacing: 1px;
+    min-height: 34px;
+    width: 100%;
+    text-shadow: var(--glow-green);
+  }
+
+  /* ── MINIMAX TAB ── */
+  .mm-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px;
+    gap: 20px;
+    max-width: 600px;
+    margin: 0 auto;
+  }
+
+  .mm-info {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 14px 18px;
+    font-size: 0.72rem;
+    line-height: 1.8;
+    color: var(--text-dim);
+    position: relative;
+  }
+
+  .mm-info::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--purple), transparent);
+  }
+
+  .mm-board {
+    display: grid;
+    grid-template-columns: repeat(3, 100px);
+    grid-template-rows: repeat(3, 100px);
+    gap: 4px;
+    background: var(--border);
+    border: 2px solid var(--border);
+    padding: 4px;
+    box-shadow: 0 0 40px #b44aff22;
+  }
+
+  .mm-cell {
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Orbitron', monospace;
+    font-size: 2.4rem;
+    font-weight: 900;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: 1px solid var(--bg3);
+  }
+
+  .mm-cell:hover:not(.taken) { background: var(--bg3); border-color: var(--purple); }
+  .mm-cell.X { color: var(--cyan); text-shadow: var(--glow-cyan); cursor: default; }
+  .mm-cell.O { color: var(--red); text-shadow: 0 0 10px #ff224488; cursor: default; }
+  .mm-cell.win { background: #1a0a00; border-color: var(--yellow); }
+  .mm-cell.taken { cursor: default; }
+
+  .mm-controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+  .mm-btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 1.5px;
+    font-weight: 700;
+    padding: 10px 20px;
+    border: none;
+    cursor: pointer;
+    text-transform: uppercase;
+    clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+    transition: all 0.2s;
+  }
+
+  .mm-btn-new { background: var(--purple); color: #fff; }
+  .mm-btn-new:hover { box-shadow: 0 0 15px #b44aff88; }
+
+  #mm-status {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.85rem;
+    letter-spacing: 2px;
+    text-align: center;
+    min-height: 30px;
+    color: var(--yellow);
+  }
+
+  #mm-depth {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    text-align: center;
+    letter-spacing: 1px;
+  }
+
+  /* ── ABOUT TAB ── */
+  .about-layout {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 20px 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+  }
+
+  .algo-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 16px;
+    position: relative;
+    transition: all 0.2s;
+  }
+
+  .algo-card:hover { border-color: var(--cyan); transform: translateY(-2px); }
+
+  .algo-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 2px;
+  }
+
+  .algo-card:nth-child(1)::before { background: var(--cyan); }
+  .algo-card:nth-child(2)::before { background: var(--green); }
+  .algo-card:nth-child(3)::before { background: var(--orange); }
+  .algo-card:nth-child(4)::before { background: var(--purple); }
+  .algo-card:nth-child(5)::before { background: var(--red); }
+
+  .card-name {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+  }
+
+  .algo-card:nth-child(1) .card-name { color: var(--cyan); }
+  .algo-card:nth-child(2) .card-name { color: var(--green); }
+  .algo-card:nth-child(3) .card-name { color: var(--orange); }
+  .algo-card:nth-child(4) .card-name { color: var(--purple); }
+  .algo-card:nth-child(5) .card-name { color: var(--red); }
+
+  .card-tag {
+    display: inline-block;
+    font-size: 0.55rem;
+    padding: 2px 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+  }
+
+  .card-desc {
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    line-height: 1.7;
+  }
+
+  .card-complexity {
+    margin-top: 10px;
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .complexity-val { color: var(--text); font-family: 'Orbitron', monospace; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ AI Search Algorithm Visualizer</h1>
+  <div class="subtitle">Unit I · II · III — Interactive Lab Project</div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('pathfinder')">⬡ Pathfinder</button>
+  <button class="tab-btn" onclick="switchTab('minimax')">⬡ Minimax Game</button>
+  <button class="tab-btn" onclick="switchTab('about')">⬡ Algorithm Info</button>
+</div>
+
+<!-- ═══ PATHFINDER TAB ═══ -->
+<div id="tab-pathfinder" class="tab-content active">
+  <div class="pf-layout">
+
+    <!-- Sidebar -->
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div class="panel">
+        <div class="panel-title">⬡ Select Algorithm</div>
+        <div class="algo-grid">
+          <button class="algo-btn selected" data-algo="BFS" onclick="selectAlgo('BFS',this)">BFS</button>
+          <button class="algo-btn" data-algo="DFS" onclick="selectAlgo('DFS',this)">DFS</button>
+          <button class="algo-btn" data-algo="ASTAR" onclick="selectAlgo('ASTAR',this)">A* Star</button>
+          <button class="algo-btn" data-algo="HILL" onclick="selectAlgo('HILL',this)">Hill Climb</button>
+        </div>
+
+        <div class="ctrl-row">
+          <div class="ctrl-label">ANIMATION SPEED</div>
+          <input type="range" id="speed-slider" min="1" max="100" value="60">
+        </div>
+
+        <div class="btn-row">
+          <button class="action-btn btn-run" onclick="runAlgorithm()">▶ Run Algorithm</button>
+          <button class="action-btn btn-maze" onclick="generateMaze()">⬡ Generate Maze</button>
+          <button class="action-btn btn-clear" onclick="clearGrid()">✕ Clear Grid</button>
+          <button class="action-btn btn-clear" onclick="clearPath()">↺ Clear Path</button>
+        </div>
+
+        <div class="legend">
+          <div style="font-size:0.6rem;color:var(--text-dim);letter-spacing:2px;margin-bottom:4px;">LEGEND</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#00e5ff;box-shadow:0 0 6px #00e5ff;"></div> Start Node</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#ff2244;box-shadow:0 0 6px #ff2244;"></div> End Node</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#1a3a50;"></div> Wall</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#0d2a1a;border-color:#00ff88;"></div> Visited</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#ffe600;box-shadow:0 0 6px #ffe600;"></div> Path Found</div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val" id="stat-visited">0</div>
+            <div class="stat-label">VISITED</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="stat-path">0</div>
+            <div class="stat-label">PATH LEN</div>
+          </div>
+          <div class="stat-box" style="grid-column:1/-1;">
+            <div class="stat-val" id="stat-time" style="font-size:0.9rem;">0 ms</div>
+            <div class="stat-label">ELAPSED TIME</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Grid -->
+    <div class="grid-wrapper">
+      <div id="status-bar">[ READY ] — Click cells to place walls · Drag to draw · Click RUN to start</div>
+      <canvas id="grid-canvas"></canvas>
+      <div class="grid-hint">LEFT CLICK = wall &nbsp;|&nbsp; RIGHT CLICK = move start/end &nbsp;|&nbsp; DRAG = draw</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ MINIMAX TAB ═══ -->
+<div id="tab-minimax" class="tab-content">
+  <div class="mm-layout">
+    <div class="mm-info">
+      <span style="color:var(--purple);font-family:'Orbitron',monospace;font-size:0.7rem;letter-spacing:2px;">MINIMAX ALGORITHM</span><br><br>
+      Minimax is a decision-rule AI algorithm for <span style="color:var(--text);">two-player zero-sum games</span>. The AI (O) looks ahead through all possible game states and picks the move that <span style="color:var(--cyan);">maximizes its own gain</span> while <span style="color:var(--red);">minimizing your gain</span>. It is <strong style="color:var(--yellow);">unbeatable</strong> — best you can do is draw!
+    </div>
+
+    <div id="mm-status">YOUR TURN (X)</div>
+    <div id="mm-depth">Minimax nodes evaluated: 0</div>
+
+    <div class="mm-board" id="mm-board">
+      <!-- 9 cells generated by JS -->
+    </div>
+
+    <div class="mm-controls">
+      <button class="mm-btn mm-btn-new" onclick="resetMM()">⬡ New Game</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ABOUT TAB ═══ -->
+<div id="tab-about" class="tab-content">
+  <div class="about-layout">
+    <div class="algo-card">
+      <div class="card-name">BFS</div>
+      <div class="card-tag">UNINFORMED SEARCH</div>
+      <div class="card-desc">Breadth-First Search explores all neighbor nodes at present depth before moving to nodes at the next depth level. Uses a <strong>queue (FIFO)</strong>. Guarantees the <strong>shortest path</strong> in unweighted graphs.</div>
+      <div class="card-complexity">
+        <span>Time: <span class="complexity-val">O(V+E)</span></span>
+        <span>Space: <span class="complexity-val">O(V)</span></span>
+      </div>
+    </div>
+
+    <div class="algo-card">
+      <div class="card-name">DFS</div>
+      <div class="card-tag">UNINFORMED SEARCH</div>
+      <div class="card-desc">Depth-First Search dives deep into a branch before backtracking. Uses a <strong>stack (LIFO)</strong> or recursion. Does NOT guarantee shortest path but uses less memory than BFS.</div>
+      <div class="card-complexity">
+        <span>Time: <span class="complexity-val">O(V+E)</span></span>
+        <span>Space: <span class="complexity-val">O(H)</span></span>
+      </div>
+    </div>
+
+    <div class="algo-card">
+      <div class="card-name">A* STAR</div>
+      <div class="card-tag">INFORMED SEARCH</div>
+      <div class="card-desc">A* uses a heuristic function <strong>f(n) = g(n) + h(n)</strong> where g is cost from start and h is estimated cost to goal (Manhattan distance). Optimal and complete when h is admissible.</div>
+      <div class="card-complexity">
+        <span>Time: <span class="complexity-val">O(E log V)</span></span>
+        <span>Space: <span class="complexity-val">O(V)</span></span>
+      </div>
+    </div>
+
+    <div class="algo-card">
+      <div class="card-name">HILL CLIMB</div>
+      <div class="card-tag">LOCAL SEARCH</div>
+      <div class="card-desc">Hill Climbing greedily moves towards the neighbor with the best heuristic value. Fast but can get stuck in <strong>local optima</strong>. Visualized here as greedy best-neighbor selection.</div>
+      <div class="card-complexity">
+        <span>Time: <span class="complexity-val">O(∞)</span></span>
+        <span>Space: <span class="complexity-val">O(1)</span></span>
+      </div>
+    </div>
+
+    <div class="algo-card">
+      <div class="card-name">MINIMAX</div>
+      <div class="card-tag">ADVERSARIAL SEARCH</div>
+      <div class="card-desc">Minimax builds a complete game tree and propagates scores upward — maximizer picks max, minimizer picks min. Used in chess, Go, and Tic-Tac-Toe. Enhanced with Alpha-Beta Pruning to skip redundant branches.</div>
+      <div class="card-complexity">
+        <span>Time: <span class="complexity-val">O(b^d)</span></span>
+        <span>Space: <span class="complexity-val">O(bd)</span></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  TAB SYSTEM
+// ═══════════════════════════════════════════════════
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+  if (name === 'pathfinder') initGrid();
+}
+
+// ═══════════════════════════════════════════════════
+//  GRID / PATHFINDER
+// ═══════════════════════════════════════════════════
+const canvas = document.getElementById('grid-canvas');
+const ctx = canvas.getContext('2d');
+
+const COLS = 36, ROWS = 22, CELL = 22;
+canvas.width  = COLS * CELL;
+canvas.height = ROWS * CELL;
+
+// cell states
+const EMPTY = 0, WALL = 1, START = 2, END = 3, VISITED = 4, PATH = 5, FRONTIER = 6;
+
+let grid = [], startCell = {r:11,c:3}, endCell = {r:11,c:32};
+let currentAlgo = 'BFS';
+let isRunning = false, mouseDown = false, rightDown = false, movingNode = null;
+let animFrames = [];
+
+const COLORS = {
+  [EMPTY]:    '#050a0f',
+  [WALL]:     '#1a3a50',
+  [START]:    '#00e5ff',
+  [END]:      '#ff2244',
+  [VISITED]:  '#0d2a1a',
+  [PATH]:     '#ffe600',
+  [FRONTIER]: '#003344',
+};
+
+const GLOW = {
+  [START]: '#00e5ff',
+  [END]:   '#ff2244',
+  [PATH]:  '#ffe600',
+};
+
+function initGrid() {
+  grid = Array.from({length:ROWS}, () => Array(COLS).fill(EMPTY));
+  grid[startCell.r][startCell.c] = START;
+  grid[endCell.r][endCell.c]     = END;
+  drawGrid();
+}
+
+function drawGrid() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const s = grid[r][c];
+      const x = c * CELL, y = r * CELL;
+
+      ctx.fillStyle = COLORS[s] || COLORS[EMPTY];
+      ctx.fillRect(x+1, y+1, CELL-2, CELL-2);
+
+      if (GLOW[s]) {
+        ctx.shadowBlur = 8; ctx.shadowColor = GLOW[s];
+        ctx.fillRect(x+2, y+2, CELL-4, CELL-4);
+        ctx.shadowBlur = 0;
+      }
+
+      if (s === FRONTIER) {
+        ctx.strokeStyle = '#00e5ff33';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x+2, y+2, CELL-4, CELL-4);
+      }
+
+      // Grid lines
+      ctx.strokeStyle = '#0d2030';
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(x, y, CELL, CELL);
+    }
+  }
+}
+
+// Mouse interaction
+canvas.addEventListener('mousedown', e => {
+  const {r,c} = getCellFromEvent(e);
+  if (e.button === 2) {
+    rightDown = true;
+    if (r===startCell.r && c===startCell.c) movingNode='start';
+    else if (r===endCell.r && c===endCell.c) movingNode='end';
+    return;
+  }
+  mouseDown = true;
+  if (!isRunning) toggleWall(r, c);
+});
+
+canvas.addEventListener('mousemove', e => {
+  const {r,c} = getCellFromEvent(e);
+  if (rightDown && movingNode) {
+    if (grid[r][c] !== WALL) {
+      if (movingNode === 'start') {
+        grid[startCell.r][startCell.c] = EMPTY;
+        startCell = {r,c}; grid[r][c] = START;
+      } else {
+        grid[endCell.r][endCell.c] = EMPTY;
+        endCell = {r,c}; grid[r][c] = END;
+      }
+      drawGrid();
+    }
+  } else if (mouseDown && !isRunning) {
+    toggleWall(r, c, true);
+  }
+});
+
+canvas.addEventListener('mouseup', e => { mouseDown = false; rightDown = false; movingNode = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+function getCellFromEvent(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    r: Math.floor((e.clientY - rect.top) * scaleY / CELL),
+    c: Math.floor((e.clientX - rect.left) * scaleX / CELL),
+  };
+}
+
+function toggleWall(r, c, drag=false) {
+  if (r<0||r>=ROWS||c<0||c>=COLS) return;
+  if (grid[r][c]===START||grid[r][c]===END) return;
+  if (drag && grid[r][c] === WALL) return;
+  grid[r][c] = grid[r][c] === WALL ? EMPTY : WALL;
+  drawGrid();
+}
+
+function selectAlgo(name, el) {
+  currentAlgo = name;
+  document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+function setStatus(msg, color='#00ff88') {
+  const bar = document.getElementById('status-bar');
+  bar.style.color = color;
+  bar.textContent = msg;
+}
+
+function updateStats(visited, pathLen, ms) {
+  document.getElementById('stat-visited').textContent = visited;
+  document.getElementById('stat-path').textContent = pathLen;
+  document.getElementById('stat-time').textContent = ms + ' ms';
+}
+
+function clearPath() {
+  animFrames.forEach(clearTimeout); animFrames = [];
+  isRunning = false;
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    if (grid[r][c]===VISITED||grid[r][c]===PATH||grid[r][c]===FRONTIER)
+      grid[r][c]=EMPTY;
+  drawGrid(); setStatus('[ PATH CLEARED ] — Ready to run');
+  updateStats(0,0,0);
+}
+
+function clearGrid() {
+  animFrames.forEach(clearTimeout); animFrames = [];
+  isRunning = false;
+  initGrid();
+  setStatus('[ GRID CLEARED ] — Ready to run');
+  updateStats(0,0,0);
+}
+
+function generateMaze() {
+  if (isRunning) return;
+  clearGrid();
+  // Recursive division lite: random walls
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) {
+    if (grid[r][c]===START||grid[r][c]===END) continue;
+    if (Math.random()<0.3) grid[r][c]=WALL;
+  }
+  // carve corridors
+  for (let r=0;r<ROWS;r+=2) for (let c=0;c<COLS;c+=2) grid[r][c]=EMPTY;
+  grid[startCell.r][startCell.c]=START;
+  grid[endCell.r][endCell.c]=END;
+  drawGrid();
+  setStatus('[ MAZE GENERATED ] — Click Run to find path');
+}
+
+function getSpeed() {
+  const v = parseInt(document.getElementById('speed-slider').value);
+  return Math.max(1, 110 - v);
+}
+
+function getNeighbors(r, c) {
+  const dirs = [[0,1],[1,0],[0,-1],[-1,0]];
+  return dirs.map(([dr,dc]) => [r+dr,c+dc])
+    .filter(([nr,nc]) => nr>=0&&nr<ROWS&&nc>=0&&nc<COLS && grid[nr][nc]!==WALL);
+}
+
+function manhattanDist(r,c) {
+  return Math.abs(r-endCell.r)+Math.abs(c-endCell.c);
+}
+
+function animateVisit(steps, pathCells, startTime) {
+  const speed = getSpeed();
+  steps.forEach((cell, i) => {
+    const t = setTimeout(() => {
+      const [r,c] = cell;
+      if (grid[r][c]!==START && grid[r][c]!==END) grid[r][c]=VISITED;
+      drawGrid();
+      document.getElementById('stat-visited').textContent = i+1;
+      if (i===steps.length-1) {
+        const elapsed = Date.now()-startTime;
+        if (pathCells.length===0) {
+          setStatus('[ NO PATH FOUND ] — Destination unreachable', 'var(--red)');
+        } else {
+          animatePath(pathCells, elapsed);
+        }
+      }
+    }, i*speed);
+    animFrames.push(t);
+  });
+}
+
+function animatePath(path, elapsed) {
+  path.forEach((cell, i) => {
+    const t = setTimeout(() => {
+      const [r,c] = cell;
+      if (grid[r][c]!==START && grid[r][c]!==END) grid[r][c]=PATH;
+      drawGrid();
+      if (i===path.length-1) {
+        isRunning=false;
+        setStatus(`[ COMPLETE ] — Visited: ${document.getElementById('stat-visited').textContent} | Path: ${path.length} | Time: ${elapsed}ms`, 'var(--yellow)');
+        updateStats(document.getElementById('stat-visited').textContent, path.length, elapsed);
+      }
+    }, i*30);
+    animFrames.push(t);
+  });
+}
+
+function reconstructPath(prev, r, c) {
+  const path = [];
+  let key = `${r},${c}`;
+  while (prev[key]) { const [pr,pc] = prev[key]; path.unshift([pr,pc]); key=`${pr},${pc}`; }
+  return path;
+}
+
+function runAlgorithm() {
+  if (isRunning) return;
+  clearPath();
+  isRunning = true;
+  const t0 = Date.now();
+  setStatus(`[ RUNNING ${currentAlgo} ] — Searching...`, 'var(--cyan)');
+
+  if (currentAlgo==='BFS') runBFS(t0);
+  else if (currentAlgo==='DFS') runDFS(t0);
+  else if (currentAlgo==='ASTAR') runAStar(t0);
+  else if (currentAlgo==='HILL') runHillClimbing(t0);
+}
+
+function runBFS(t0) {
+  const {r:sr,c:sc}=startCell, {r:er,c:ec}=endCell;
+  const queue=[[sr,sc]], visited=new Set([`${sr},${sc}`]);
+  const prev={}, steps=[];
+  let found=false;
+
+  while (queue.length) {
+    const [r,c]=queue.shift();
+    if (r===er&&c===ec){found=true;break;}
+    steps.push([r,c]);
+    for (const [nr,nc] of getNeighbors(r,c)) {
+      const key=`${nr},${nc}`;
+      if (!visited.has(key)){visited.add(key);queue.push([nr,nc]);prev[key]=[r,c];}
+    }
+  }
+  const path=found?reconstructPath(prev,er,ec):[];
+  animateVisit(steps,path,t0);
+}
+
+function runDFS(t0) {
+  const {r:sr,c:sc}=startCell, {r:er,c:ec}=endCell;
+  const stack=[[sr,sc]], visited=new Set([`${sr},${sc}`]);
+  const prev={}, steps=[];
+  let found=false;
+
+  while (stack.length) {
+    const [r,c]=stack.pop();
+    if (r===er&&c===ec){found=true;break;}
+    steps.push([r,c]);
+    for (const [nr,nc] of getNeighbors(r,c)) {
+      const key=`${nr},${nc}`;
+      if (!visited.has(key)){visited.add(key);stack.push([nr,nc]);prev[key]=[r,c];}
+    }
+  }
+  const path=found?reconstructPath(prev,er,ec):[];
+  animateVisit(steps,path,t0);
+}
+
+function runAStar(t0) {
+  const {r:sr,c:sc}=startCell, {r:er,c:ec}=endCell;
+  const open=[{r:sr,c:sc,g:0,f:manhattanDist(sr,sc)}];
+  const gScore={[`${sr},${sc}`]:0}, prev={}, visited=new Set(), steps=[];
+  let found=false;
+
+  while (open.length) {
+    open.sort((a,b)=>a.f-b.f);
+    const {r,c}=open.shift();
+    const key=`${r},${c}`;
+    if (visited.has(key)) continue;
+    visited.add(key);
+    if (r===er&&c===ec){found=true;break;}
+    steps.push([r,c]);
+    for (const [nr,nc] of getNeighbors(r,c)) {
+      const nkey=`${nr},${nc}`;
+      const ng=(gScore[key]||0)+1;
+      if (ng<(gScore[nkey]??Infinity)) {
+        gScore[nkey]=ng; prev[nkey]=[r,c];
+        open.push({r:nr,c:nc,g:ng,f:ng+manhattanDist(nr,nc)});
+      }
+    }
+  }
+  const path=found?reconstructPath(prev,er,ec):[];
+  animateVisit(steps,path,t0);
+}
+
+function runHillClimbing(t0) {
+  const {r:sr,c:sc}=startCell, {r:er,c:ec}=endCell;
+  let cur=[sr,sc]; const visited=new Set([`${sr},${sc}`]);
+  const steps=[], prev={};
+  let found=false;
+
+  for (let iter=0;iter<ROWS*COLS;iter++) {
+    const [r,c]=cur;
+    if (r===er&&c===ec){found=true;break;}
+    steps.push([r,c]);
+    const neighbors=getNeighbors(r,c).filter(([nr,nc])=>!visited.has(`${nr},${nc}`));
+    if (!neighbors.length) break;
+    neighbors.sort((a,b)=>manhattanDist(...a)-manhattanDist(...b));
+    const [nr,nc]=neighbors[0];
+    visited.add(`${nr},${nc}`); prev[`${nr},${nc}`]=[r,c]; cur=[nr,nc];
+  }
+  const path=found?reconstructPath(prev,er,ec):[];
+  animateVisit(steps,path,t0);
+}
+
+// Init
+initGrid();
+
+// ═══════════════════════════════════════════════════
+//  MINIMAX TIC-TAC-TOE
+// ═══════════════════════════════════════════════════
+let mmBoard, mmGameOver, mmNodesCount;
+
+function resetMM() {
+  mmBoard = Array(9).fill(null);
+  mmGameOver = false;
+  mmNodesCount = 0;
+  document.getElementById('mm-status').textContent = 'YOUR TURN (X)';
+  document.getElementById('mm-status').style.color = 'var(--cyan)';
+  document.getElementById('mm-depth').textContent = 'Minimax nodes evaluated: 0';
+  renderMMBoard();
+}
+
+function renderMMBoard() {
+  const board = document.getElementById('mm-board');
+  board.innerHTML = '';
+  mmBoard.forEach((val, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'mm-cell' + (val ? ` ${val} taken` : '');
+    cell.textContent = val || '';
+    if (!val && !mmGameOver) cell.onclick = () => mmHumanMove(i);
+    board.appendChild(cell);
+  });
+}
+
+function mmHumanMove(i) {
+  if (mmBoard[i] || mmGameOver) return;
+  mmBoard[i] = 'X';
+  renderMMBoard();
+
+  const win = mmCheckWinner(mmBoard);
+  if (win) { mmEndGame(win); return; }
+  if (mmBoard.every(c=>c)) { mmEndGame(null); return; }
+
+  document.getElementById('mm-status').textContent = 'AI THINKING...';
+  document.getElementById('mm-status').style.color = 'var(--purple)';
+
+  setTimeout(() => {
+    mmNodesCount = 0;
+    const move = mmBestMove();
+    mmBoard[move] = 'O';
+    renderMMBoard();
+    document.getElementById('mm-depth').textContent = `Minimax nodes evaluated: ${mmNodesCount}`;
+
+    const win2 = mmCheckWinner(mmBoard);
+    if (win2) { mmEndGame(win2); return; }
+    if (mmBoard.every(c=>c)) { mmEndGame(null); return; }
+
+    document.getElementById('mm-status').textContent = 'YOUR TURN (X)';
+    document.getElementById('mm-status').style.color = 'var(--cyan)';
+  }, 200);
+}
+
+function mmBestMove() {
+  let best=-Infinity, bestIdx=0;
+  mmBoard.forEach((val,i) => {
+    if (!val) {
+      mmBoard[i]='O';
+      const score=minimax(mmBoard,false,0);
+      mmBoard[i]=null;
+      if (score>best){best=score;bestIdx=i;}
+    }
+  });
+  return bestIdx;
+}
+
+function minimax(board, isMax, depth) {
+  mmNodesCount++;
+  const win=mmCheckWinner(board);
+  if (win==='O') return 10-depth;
+  if (win==='X') return depth-10;
+  if (board.every(c=>c)) return 0;
+
+  if (isMax) {
+    let best=-Infinity;
+    board.forEach((v,i)=>{ if(!v){board[i]='O';best=Math.max(best,minimax(board,false,depth+1));board[i]=null;} });
+    return best;
+  } else {
+    let best=Infinity;
+    board.forEach((v,i)=>{ if(!v){board[i]='X';best=Math.min(best,minimax(board,true,depth+1));board[i]=null;} });
+    return best;
+  }
+}
+
+function mmCheckWinner(b) {
+  const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  for (const [a,bb,c] of lines)
+    if (b[a]&&b[a]===b[bb]&&b[a]===b[c]) return b[a];
+  return null;
+}
+
+function mmEndGame(winner) {
+  mmGameOver = true;
+  const status = document.getElementById('mm-status');
+  if (!winner) {
+    status.textContent = "IT'S A DRAW!"; status.style.color='var(--yellow)';
+  } else if (winner==='X') {
+    status.textContent = '🎉 YOU WIN! (Impossible!)'; status.style.color='var(--green)';
+  } else {
+    status.textContent = '🤖 AI WINS! (Unbeatable)'; status.style.color='var(--red)';
+  }
+
+  // Highlight winning cells
+  if (winner) {
+    const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    const cells=document.querySelectorAll('.mm-cell');
+    for (const [a,b,c] of lines)
+      if (mmBoard[a]&&mmBoard[a]===mmBoard[b]&&mmBoard[a]===mmBoard[c]) {
+        [a,b,c].forEach(i=>cells[i].classList.add('win')); break;
+      }
+  }
+}
+
+resetMM();
+</script>
+</body>
+</html>
